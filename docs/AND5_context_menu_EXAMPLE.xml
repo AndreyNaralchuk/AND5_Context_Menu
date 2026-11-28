@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8"?>
+<contextmenu>
+	<!-- Test menu: each target (.dll, .xml, folder) has 5 items:
+	     ps1 ADMIN, ps1 USER, bat ADMIN, bat USER, ps1 UAC. Each test script prints "Admin : True/False".
+	     <admin>true : administrator rights. After "install" as administrator: no UAC prompt (task
+	                   AND5_Context_Menu_<user>). Without the task: UAC prompt (runas).
+	     <admin>false: rights of the user, no UAC.
+	     <admin>uac  : always the UAC prompt (runas), also when the task exists.
+	     Order: <item><admin>, else <admin> of the profile, else true.
+	     Console profiles. <font> and <fontsize> work only in "default" and are written at install
+	     to HKCU\Console for all powershell.exe windows started directly.
+	     admin = AND5_set_my_powershell_style (AND5_DevOps): Consolas, 14, DarkYellow on Black.
+	     user  = Green on Black: the window of a USER item looks different. -->
+	<console id="default">
+		<title>AND5 ADMIN</title>
+		<font>Consolas</font>
+		<fontsize>14</fontsize>
+		<foreground>DarkYellow</foreground>
+		<background>Black</background>
+		<admin>true</admin>
+	</console>
+	<console id="user">
+		<title>AND5 USER (no admin)</title>
+		<foreground>Green</foreground>
+		<background>Black</background>
+		<admin>false</admin>
+	</console>
+
+	<!-- Right click on a .dll file -->
+	<target>
+		<key>.dll</key>
+		<name>Andreys Tools</name>
+		<icon>AND5_com\toolbar\AND5_ok.ico</icon>
+		<separator>after</separator>
+		<item>
+			<id>test_dll_ps1_admin</id>
+			<name>TEST DLL ps1 - ADMIN</name>
+			<icon>AND5_com\toolbar\settings.ico</icon>
+			<command>AND5_SCRIPTS_ROOT#AND5_com\context_menu\900_TEST_DLL_ps1.ps1</command>
+			<admin>true</admin>
+		</item>
+		<item>
+			<id>test_dll_ps1_user</id>
+			<name>TEST DLL ps1 - USER</name>
+			<icon>AND5_com\toolbar\settings.ico</icon>
+			<command>AND5_SCRIPTS_ROOT#AND5_com\context_menu\900_TEST_DLL_ps1.ps1</command>
+			<console>user</console>
+			<admin>false</admin>
+		</item>
+		<item>
+			<id>test_dll_bat_admin</id>
+			<name>TEST DLL bat - ADMIN</name>
+			<icon>AND5_com\toolbar\settings.ico</icon>
+			<command>AND5_SCRIPTS_ROOT#AND5_com\context_menu\901_TEST_DLL_bat.bat</command>
+			<admin>true</admin>
+		</item>
+		<item>
+			<id>test_dll_bat_user</id>
+			<name>TEST DLL bat - USER</name>
+			<icon>AND5_com\toolbar\settings.ico</icon>
+			<command>AND5_SCRIPTS_ROOT#AND5_com\context_menu\901_TEST_DLL_bat.bat</command>
+			<console>user</console>
+			<admin>false</admin>
+		</item>
+		<item>
+			<id>test_dll_ps1_uac</id>
+			<name>TEST DLL ps1 - UAC (always asks)</name>
+			<icon>AND5_com\toolbar\settings.ico</icon>
+			<command>AND5_SCRIPTS_ROOT#AND5_com\context_menu\900_TEST_DLL_ps1.ps1</command>
+			<admin>uac</admin>
+		</item>
+	</target>
+
+	<!-- Right click on an .xml file. The script gets "<path>#<args>". -->
+	<target>
+		<key>.xml</key>
+		<name>Andreys Tools</name>
+		<icon>AND5_com\toolbar\AND5_ok.ico</icon>
+		<separator>after</separator>
+		<item>
+			<id>test_xml_ps1_admin</id>
+			<name>TEST XML ps1 - ADMIN</name>
+			<icon>AND5_com\toolbar\xml.ico</icon>
+			<command>AND5_SCRIPTS_ROOT#AND5_com\context_menu\902_TEST_XML_ps1.ps1</command>
+			<args>test_option</args>
+			<admin>true</admin>
+		</item>
+		<item>
+			<id>test_xml_ps1_user</id>
+			<name>TEST XML ps1 - USER</name>
+			<icon>AND5_com\toolbar\xml.ico</icon>
+			<command>AND5_SCRIPTS_ROOT#AND5_com\context_menu\902_TEST_XML_ps1.ps1</command>
+			<args>test_option</args>
+			<console>user</console>
+			<admin>false</admin>
+		</item>
+		<item>
+			<id>test_xml_bat_admin</id>
+			<name>TEST XML bat - ADMIN</name>
+			<icon>AND5_com\toolbar\xml.ico</icon>
+			<command>AND5_SCRIPTS_ROOT#AND5_com\context_menu\903_TEST_XML_bat.bat</command>
+			<args>test_option</args>
+			<admin>true</admin>
+		</item>
+		<item>
+			<id>test_xml_bat_user</id>
+			<name>TEST XML bat - USER</name>
+			<icon>AND5_com\toolbar\xml.ico</icon>
+			<command>AND5_SCRIPTS_ROOT#AND5_com\context_menu\903_TEST_XML_bat.bat</command>
+			<args>test_option</args>
+			<console>user</console>
+			<admin>false</admin>
+		</item>
+		<item>
+			<id>test_xml_ps1_uac</id>
+			<name>TEST XML ps1 - UAC (always asks)</name>
+			<icon>AND5_com\toolbar\xml.ico</icon>
+			<command>AND5_SCRIPTS_ROOT#AND5_com\context_menu\902_TEST_XML_ps1.ps1</command>
+			<admin>uac</admin>
+		</item>
+	</target>
+
+	<!-- Right click on a folder -->
+	<target>
+		<key>Directory</key>
+		<name>Andreys Tools</name>
+		<icon>AND5_com\toolbar\AND5_ok.ico</icon>
+		<separator>after</separator>
+		<item>
+			<id>test_dir_ps1_admin</id>
+			<name>TEST FOLDER ps1 - ADMIN</name>
+			<icon>AND5_com\toolbar\folder.ico</icon>
+			<command>AND5_SCRIPTS_ROOT#AND5_com\context_menu\904_TEST_DIR_ps1.ps1</command>
+			<admin>true</admin>
+		</item>
+		<item>
+			<id>test_dir_ps1_user</id>
+			<name>TEST FOLDER ps1 - USER</name>
+			<icon>AND5_com\toolbar\folder.ico</icon>
+			<command>AND5_SCRIPTS_ROOT#AND5_com\context_menu\904_TEST_DIR_ps1.ps1</command>
+			<console>user</console>
+			<admin>false</admin>
+		</item>
+		<item>
+			<id>test_dir_bat_admin</id>
+			<name>TEST FOLDER bat - ADMIN</name>
+			<icon>AND5_com\toolbar\folder.ico</icon>
+			<command>AND5_SCRIPTS_ROOT#AND5_com\context_menu\905_TEST_DIR_bat.bat</command>
+			<admin>true</admin>
+		</item>
+		<item>
+			<id>test_dir_bat_user</id>
+			<name>TEST FOLDER bat - USER</name>
+			<icon>AND5_com\toolbar\folder.ico</icon>
+			<command>AND5_SCRIPTS_ROOT#AND5_com\context_menu\905_TEST_DIR_bat.bat</command>
+			<console>user</console>
+			<admin>false</admin>
+		</item>
+		<item>
+			<id>test_dir_ps1_uac</id>
+			<name>TEST FOLDER ps1 - UAC (always asks)</name>
+			<icon>AND5_com\toolbar\folder.ico</icon>
+			<command>AND5_SCRIPTS_ROOT#AND5_com\context_menu\904_TEST_DIR_ps1.ps1</command>
+			<admin>uac</admin>
+		</item>
+	</target>
+</contextmenu>

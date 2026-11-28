@@ -1,0 +1,3 @@
+#include "AND5_resource.h"
+
+IDI_APP ICON "..\\AND5_SCRIPTS_HOME\\AND5_com\\toolbar\\AND5_ok.ico"
