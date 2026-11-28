@@ -1,0 +1,41 @@
+﻿# Build output
+/build/
+/bin/
+/out/
+x64/
+Debug/
+Release/
+*.obj
+*.res
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.idb
+*.tlog
+*.log
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.vcxproj.user
+
+# CMake generated
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+
+# Test leftovers
+TEST.dll
+TEST.xml
+
+# OS / editor
+Thumbs.db
+desktop.ini
+*.bak
+*.tmp
+
+# Only AND5_SCRIPTS_HOME/AND5_context_menu.xml is allowed in git. Everything else in this folder is forbidden.
+/AND5_SCRIPTS_HOME/*
+!/AND5_SCRIPTS_HOME/AND5_context_menu.xml
