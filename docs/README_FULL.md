@@ -26,27 +26,6 @@ Right click on a folder in Explorer. The menu **Andreys Tools** has the items of
 
 Explorer sorts the sub-items by their `<id>` (registry key name), not by the order in the XML.
 
-## Source analysis
-
-Reviewed folder: `F:\DEV_HOME\AI_Projects\AND5_DevOps\AND5_SCRIPTS_ROOT\AND5_com\context_menu`
-
-| File | Purpose |
-|---|---|
-| `100_AND5_Deploy_BMIDE_Model.ps1` | Deploy a BMIDE model (right click on a folder). |
-| `101_AND5_DLL_deployment_to_TC.ps1` | Copy a DLL to Teamcenter `BIN` (right click on a `.dll`). |
-| `200_AND5_context_menu_installation.ps1` | Write the context menu entries into the registry. |
-| `300_AND5_XML_features_installed.ps1` | Show installed features from `configuration.xml` (right click on an `.xml`). |
-
-### Problems found
-
-1. `100`, `101`, `300` line 38: the check tests `$AND5_options` instead of `$and5_functions`. A missing `0__AND5_functions.ps1` is not detected.
-2. `100` line 119 prints `-u=... -p=...` on the screen. The SQL password is in `AND5_options.ini` as plain text.
-3. The registry command uses `%1` without quotes. A path with spaces breaks. The command is a long nested string (`powershell`, `Start-Process`, `-Command`).
-4. `$Args` is an array. `100` and `101` expect exactly one path.
-5. There is no uninstall.
-6. `200` repeats one block three times (`dllfile`, `Directory`, `xmlfile`). Each script reads the INI and checks the same paths again.
-7. Needs admin rights (`HKEY_CLASSES_ROOT`) and the PowerShell module `Carbon`.
-
 ## Commands
 
 | Command | Action |
@@ -64,7 +43,7 @@ Add `--quiet` to any command: no message windows, the exit code tells the result
 
 Without `[xml]` the file is `%AND5_SCRIPTS_HOME%\AND5_context_menu.xml`.
 
-The registry gets a short command. The quotes are already in place. No nested PowerShell string:
+The registry gets a short command. The quotes are already in place:
 
 ```
 "F:\...\AND5_Context_Menu.exe" run test_dll_ps1_admin "%1" "F:\...\AND5_context_menu.xml"
@@ -76,7 +55,6 @@ The registry gets a short command. The quotes are already in place. No nested Po
 |---|---|
 | Registry hive | `HKEY_CURRENT_USER\Software\Classes`. No admin rights to install. The menu is for the current user only. |
 | XML path in the registry command | Yes. A click works without `AND5_SCRIPTS_HOME`, and always uses the XML that was installed. |
-| Scripts `100`, `101`, `300` | Stay as PowerShell scripts. |
 | File and name prefix | All source files and all public types and functions have the prefix `AND5_`. Static (file-local) helpers also have the prefix `AND5_` (`AND5_CfgJoin`, `AND5_XmlOnStart`, `AND5_RegWriteItem`). |
 | Parameter prefix | Every function parameter has the prefix `p_` (for example `p_XmlFile`, `p_Menu`). Local variables and struct fields have no prefix. |
 | Global variable prefix | Every global variable that is not a constant has the prefix `gl_` (`gl_AND5_AppConfig`, `gl_MainQuiet`). Constants (`#define`, `enum`) have no `gl_`. |
@@ -717,11 +695,11 @@ Exit codes 3 (registry) and 5 (task) come only from `install` and `uninstall` (s
 
 ## Build
 
-Needs Visual Studio 2022 with the C++ desktop workload. Run in Developer PowerShell:
+Needs Visual Studio 2022 with the C++ desktop workload. Run in Developer PowerShell, in the repository folder:
 
 ```powershell
-cmake -S F:\DEV_HOME\AI_Projects\AND5_Context_Menu -B F:\DEV_HOME\AI_Projects\AND5_Context_Menu\build -G "Visual Studio 17 2022" -A x64
-cmake --build F:\DEV_HOME\AI_Projects\AND5_Context_Menu\build --config Release
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release
 ```
 
 Result: `bin\AND5_Context_Menu.exe`. One file, no installer.

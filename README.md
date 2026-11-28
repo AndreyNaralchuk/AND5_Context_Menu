@@ -18,6 +18,29 @@ A Windows Explorer context menu manager. One XML file describes the menu. The pr
 
 **Status: working.** Built with MSVC, `/W4`, 0 warnings. A real click in Explorer is not tested yet.
 
+## Install with PowerShell
+
+Build the program first (see [Build](#build)). Then run in PowerShell **as administrator** (then `<admin>` items start without the UAC prompt). The script copies the program to `%LOCALAPPDATA%\AND5_Context_Menu` and writes the menu into the registry.
+
+```powershell
+$src = (Resolve-Path .\bin\AND5_Context_Menu.exe).Path   # run in the repository folder
+$dir = Join-Path $env:LOCALAPPDATA 'AND5_Context_Menu'
+$exe = Join-Path $dir 'AND5_Context_Menu.exe'
+New-Item -ItemType Directory -Force -Path $dir | Out-Null
+Copy-Item $src $exe -Force
+
+# Folder with AND5_context_menu.xml (once, for the user)
+[Environment]::SetEnvironmentVariable('AND5_SCRIPTS_HOME', 'D:\path\AND5_SCRIPTS_HOME', 'User')
+$env:AND5_SCRIPTS_HOME = 'D:\path\AND5_SCRIPTS_HOME'
+
+# Write the menu (and the task, as administrator)
+Start-Process $exe -ArgumentList 'install' -Wait
+```
+
+The registry and the task keep the full path of the exe. Do not move the exe after `install`.
+
+To remove the program: run `AND5_Context_Menu.exe uninstall` as administrator, then delete the folder `%LOCALAPPDATA%\AND5_Context_Menu`.
+
 ## UI example
 
 Right click on a folder in Explorer. The menu **Andreys Tools** has the items of the target `Directory` from `AND5_context_menu.xml` (left: the XML in Notepad++).
@@ -29,16 +52,27 @@ Right click on a folder in Explorer. The menu **Andreys Tools** has the items of
 - UAC (always asks): administrator rights, always with the UAC prompt.
 - Explorer sorts the sub-items by their `<id>` (registry key name), not by the order in the XML.
 
-## Quick start
+## Features
+
+- One XML file describes the menu: targets (`.ext`, `Directory`, `Directory\Background`, `*`), items, icons, separators.
+- `install` writes the menu into `HKCU`. No admin rights needed. A second run gives the same result.
+- `uninstall` removes only the `AND5_*` entries. Foreign keys stay.
+- A click starts the script in `powershell.exe` with the clicked path. Paths with spaces work.
+- Rights per item: user, administrator without UAC (Task Scheduler task), or always UAC.
+- Console profiles: colors, font, title, working folder.
+- Changes of `<command>` and `<args>` work from the next click, without `install`.
+- `--quiet` and exit codes for scripts. `--dry` shows the command and starts nothing.
+
+## Build
+
+Needs Visual Studio 2022 with the C++ desktop workload. Run in Developer PowerShell, in the repository folder:
 
 ```powershell
-# Build (Developer PowerShell, Visual Studio 2022)
-cmake -S F:\DEV_HOME\AI_Projects\AND5_Context_Menu -B F:\DEV_HOME\AI_Projects\AND5_Context_Menu\build -G "Visual Studio 17 2022" -A x64
-cmake --build F:\DEV_HOME\AI_Projects\AND5_Context_Menu\build --config Release
-
-# Install the menu. As administrator: <admin> items start without the UAC prompt.
-F:\DEV_HOME\AI_Projects\AND5_Context_Menu\bin\AND5_Context_Menu.exe install
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release
 ```
+
+Result: `bin\AND5_Context_Menu.exe`. One file, no installer.
 
 ## Commands
 
@@ -78,6 +112,12 @@ F:\DEV_HOME\AI_Projects\AND5_Context_Menu\bin\AND5_Context_Menu.exe install
 The test menu `AND5_SCRIPTS_HOME\AND5_context_menu.xml` has ADMIN, USER and UAC items for `.dll`, `.xml` and folders.
 
 Security: with the task, each program of this user can get administrator rights without UAC. Use it only on your own admin workstation or server.
+
+## Tech stack
+
+- C17, no C++, no runtime.
+- Win32 API, XmlLite (DTD prohibited), registry API, `ShellExecuteExW`, Task Scheduler COM API (`ITaskService`).
+- CMake + MSVC (Visual Studio 2022), x64, `/MT`, Unicode, `/W4`.
 
 ## Program structure
 
