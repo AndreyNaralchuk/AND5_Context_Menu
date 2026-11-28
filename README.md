@@ -18,6 +18,21 @@ A Windows Explorer context menu manager. One XML file describes the menu. The pr
 
 **Status: working.** Built with MSVC, `/W4`, 0 warnings. A real click in Explorer is not tested yet.
 
+## Download
+
+**Latest version: [v2026.11.29](https://github.com/AndreyNaralchuk/AND5_Context_Menu/releases/tag/v2026.11.29)** - [Download `.exe`](https://github.com/AndreyNaralchuk/AND5_Context_Menu/releases/download/v2026.11.29/AND5_Context_Menu.exe) (Windows x64, one file, no installer). All versions: [GitHub Releases](https://github.com/AndreyNaralchuk/AND5_Context_Menu/releases).
+
+## UI example
+
+Right click on a folder in Explorer. The menu **Andreys Tools** has the items of the target `Directory` from `AND5_context_menu.xml` (left: the XML in Notepad++).
+
+![UI example: Andreys Tools context menu on a folder](docs/UI_example.png)
+
+- ADMIN: administrator rights, no UAC prompt (after `install` as administrator).
+- USER: rights of the user, green console window.
+- UAC (always asks): administrator rights, always with the UAC prompt.
+- Explorer sorts the sub-items by their `<id>` (registry key name), not by the order in the XML.
+
 ## Install with PowerShell
 
 Build the program first (see [Build](#build)). Then run in PowerShell **as administrator** (then `<admin>` items start without the UAC prompt). The script copies the program to `%LOCALAPPDATA%\AND5_Context_Menu` and writes the menu into the registry.
@@ -40,17 +55,6 @@ Start-Process $exe -ArgumentList 'install' -Wait
 The registry and the task keep the full path of the exe. Do not move the exe after `install`.
 
 To remove the program: run `AND5_Context_Menu.exe uninstall` as administrator, then delete the folder `%LOCALAPPDATA%\AND5_Context_Menu`.
-
-## UI example
-
-Right click on a folder in Explorer. The menu **Andreys Tools** has the items of the target `Directory` from `AND5_context_menu.xml` (left: the XML in Notepad++).
-
-![UI example: Andreys Tools context menu on a folder](docs/UI_example.png)
-
-- ADMIN: administrator rights, no UAC prompt (after `install` as administrator).
-- USER: rights of the user, green console window.
-- UAC (always asks): administrator rights, always with the UAC prompt.
-- Explorer sorts the sub-items by their `<id>` (registry key name), not by the order in the XML.
 
 ## Features
 
