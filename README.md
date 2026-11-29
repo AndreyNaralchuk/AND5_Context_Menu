@@ -18,9 +18,15 @@ A Windows Explorer context menu manager. One XML file describes the menu. The pr
 
 **Status: working.** Built with MSVC, `/W4`, 0 warnings. A real click in Explorer is not tested yet.
 
-## Download
+## 📥 Download
 
-**Latest version: [v2026.11.29](https://github.com/AndreyNaralchuk/AND5_Context_Menu/releases/tag/v2026.11.29)** - [Download `.exe`](https://github.com/AndreyNaralchuk/AND5_Context_Menu/releases/download/v2026.11.29/AND5_Context_Menu.exe) (Windows x64, one file, no installer). All versions: [GitHub Releases](https://github.com/AndreyNaralchuk/AND5_Context_Menu/releases).
+You can download the latest stable version of the program on the releases page:
+
+[![Download Latest Release](https://img.shields.io/github/v/release/AndreyNaralchuk/AND5_Context_Menu?style=for-the-badge&label=Download&logo=github)](https://github.com/AndreyNaralchuk/AND5_Context_Menu/releases/latest)
+
+| Platform | File | Note |
+| :--- | :--- | :--- |
+| **Windows** | [`AND5_Context_Menu.exe`](https://github.com/AndreyNaralchuk/AND5_Context_Menu/releases/latest/download/AND5_Context_Menu.exe) | Windows 10 and later, x64, one file, no installer |
 
 ## UI example
 
