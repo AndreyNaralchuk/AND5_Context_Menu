@@ -123,7 +123,7 @@ Result: `bin\AND5_Context_Menu.exe`. One file, no installer.
 | `true` (default) | Administrator. Task exists: no UAC. No task: UAC prompt. |
 | `uac` | Administrator, always the UAC prompt (test). |
 
-The test menu `AND5_SCRIPTS_HOME\AND5_context_menu.xml` has ADMIN, USER and UAC items for `.dll`, `.xml` and folders.
+Full example: [`AND5_SCRIPTS_HOME\AND5_context_menu.xml`](AND5_SCRIPTS_HOME/AND5_context_menu.xml). This test menu has ADMIN, USER and UAC items for `.dll`, `.xml` and folders.
 
 Security: with the task, each program of this user can get administrator rights without UAC (it can change the XML or a script, then start the task). `install` warns when the exe or the XML is in a folder that a user without administrator rights can change. Use it only on your own admin workstation or server.
 

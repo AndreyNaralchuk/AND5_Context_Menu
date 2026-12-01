@@ -111,7 +111,7 @@ AND5_Context_Menu\
 
 ## AND5_context_menu.xml
 
-Example: `AND5_SCRIPTS_HOME\AND5_context_menu.xml` (part of it).
+Example: [`AND5_SCRIPTS_HOME\AND5_context_menu.xml`](../AND5_SCRIPTS_HOME/AND5_context_menu.xml) (part of it).
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
