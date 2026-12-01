@@ -7,21 +7,33 @@
 // --dry: the command is written to the output and not started (test).
 BOOL gl_AND5_ExecDryRun;
 
-// --no-task: do not start the task (the task itself calls run with it).
+// --no-task: do not start the task (the task itself calls run with it). This is the task mode:
+// the process is elevated without UAC and starts only <admin>true</admin> items.
 BOOL gl_AND5_ExecNoTask;
 
-// Copy p_Source to p_Dest and double every ' (PowerShell single-quoted string).
+// cmd.exe cannot take these characters safely in an argument: % is expanded even in quotes.
+#define EXEC_CMD_UNSAFE L"%^&|<>!\"()"
+
+// PowerShell ends a single-quoted string also at the typographic quotes U+2018..U+201B
+// (CodeGeneration.EscapeSingleQuotedStringContent). Each of them is doubled like '.
+static BOOL AND5_ExecIsQuote(_In_ WCHAR p_Char)
+{
+    return p_Char == L'\'' || (p_Char >= 0x2018 && p_Char <= 0x201B);
+}
+
+// Copy p_Source to p_Dest for a PowerShell single-quoted string.
+// FALSE: too long, or a control character (no file name has one).
 BOOL AND5_ExecQuote(_Out_writes_(p_Cch) PWSTR p_Dest, _In_ ULONG p_Cch, _In_ PCWSTR p_Source)
 {
     ULONG n = 0;
 
     for (; *p_Source; p_Source++)
     {
-        if (n + 3 > p_Cch)
+        if (n + 3 > p_Cch || *p_Source < L' ')
             return FALSE;
 
-        if (*p_Source == L'\'')
-            p_Dest[n++] = L'\'';
+        if (AND5_ExecIsQuote(*p_Source))
+            p_Dest[n++] = *p_Source;
 
         p_Dest[n++] = *p_Source;
     }
@@ -58,13 +70,18 @@ BOOL AND5_ExecItem(_In_opt_ HWND p_Window, _In_ PAND5_ITEM p_Item, _In_opt_ PAND
     WCHAR params[EXEC_PARAMS_CCH];
     WCHAR prefix[EXEC_PREFIX_CCH];
     WCHAR workDir[MAX_PATH];
-    WCHAR text[MAX_PATH + 64];
+    WCHAR text[MAX_PATH + 160];
+    WCHAR powershell[MAX_PATH];
     PCWSTR verb;
+    PCWSTR extension;
     LONG admin;
     DWORD attributes;
 
-    if (!AND5_CfgResolveCommand(p_Item->Command, script, MAX_PATH))
-        StringCchCopyW(script, MAX_PATH, p_Item->Command);
+    if (!AND5_CfgResolveCommand(p_Item->Command, script, MAX_PATH) && FAILED(StringCchCopyW(script, MAX_PATH, p_Item->Command)))
+    {
+        MessageBoxW(p_Window, L"The path is too long.", L"Warning", MB_OK | MB_ICONWARNING);
+        return FALSE;
+    }
 
     attributes = GetFileAttributesW(script);
 
@@ -75,11 +92,28 @@ BOOL AND5_ExecItem(_In_opt_ HWND p_Window, _In_ PAND5_ITEM p_Item, _In_opt_ PAND
         return FALSE;
     }
 
-    // Old scripts (300) read "<path>#<option>" from $Args.
-    if (p_Item->Args[0])
-        StringCchPrintfW(argument, ARRAYSIZE(argument), L"%s#%s", p_Path ? p_Path : L"", p_Item->Args);
-    else
-        StringCchCopyW(argument, ARRAYSIZE(argument), p_Path ? p_Path : L"");
+    // Old scripts (300) read "<path>#<option>" from $Args. A cut path would be another path.
+    if (FAILED(p_Item->Args[0] ?
+        StringCchPrintfW(argument, ARRAYSIZE(argument), L"%s#%s", p_Path ? p_Path : L"", p_Item->Args) :
+        StringCchCopyW(argument, ARRAYSIZE(argument), p_Path ? p_Path : L"")))
+    {
+        MessageBoxW(p_Window, L"The path is too long.", L"Warning", MB_OK | MB_ICONWARNING);
+        return FALSE;
+    }
+
+    // PowerShell gives the argument of a .bat or .cmd to cmd.exe, in quotes only when it has a space.
+    if (SUCCEEDED(PathCchFindExtension(script, MAX_PATH, &extension)) &&
+        (!_wcsicmp(extension, L".bat") || !_wcsicmp(extension, L".cmd")) && wcspbrk(argument, EXEC_CMD_UNSAFE))
+    {
+        StringCchPrintfW(text, ARRAYSIZE(text), L"The path has characters that a .bat script cannot take safely:\n%s\n\n%s", EXEC_CMD_UNSAFE, argument);
+        MessageBoxW(p_Window, text, L"Warning", MB_OK | MB_ICONWARNING);
+        return FALSE;
+    }
+
+    // The full path: no powershell.exe from the clicked folder or from PATH.
+    if (!GetSystemDirectoryW(powershell, ARRAYSIZE(powershell)) ||
+        FAILED(PathCchAppend(powershell, ARRAYSIZE(powershell), L"WindowsPowerShell\\v1.0\\powershell.exe")))
+        return FALSE;
 
     if (!AND5_ExecQuote(scriptQuoted, ARRAYSIZE(scriptQuoted), script) ||
         !AND5_ExecQuote(argumentQuoted, ARRAYSIZE(argumentQuoted), argument) ||
@@ -87,7 +121,7 @@ BOOL AND5_ExecItem(_In_opt_ HWND p_Window, _In_ PAND5_ITEM p_Item, _In_opt_ PAND
         FAILED(StringCchPrintfW(params, ARRAYSIZE(params), L"-ExecutionPolicy ByPass %s-Command \"%s& '%s' '%s'\"",
             AND5_ConsoleNoExit(p_Console) ? L"-NoExit " : L"", prefix, scriptQuoted, argumentQuoted)))
     {
-        MessageBoxW(p_Window, L"The path is too long.", L"Warning", MB_OK | MB_ICONWARNING);
+        MessageBoxW(p_Window, L"The path is too long, or it has a control character.", L"Warning", MB_OK | MB_ICONWARNING);
         return FALSE;
     }
 
@@ -102,6 +136,13 @@ BOOL AND5_ExecItem(_In_opt_ HWND p_Window, _In_ PAND5_ITEM p_Item, _In_opt_ PAND
     // (Windows does not show the prompt when this process is already elevated).
     admin = AND5_ConsoleAdmin(p_Item, p_Console);
 
+    // Task mode: the task is only for <admin>true</admin> items. Other items are not started by it.
+    if (gl_AND5_ExecNoTask && admin != AND5_ADMIN_YES)
+    {
+        MessageBoxW(p_Window, L"This item is not an <admin>true</admin> item. The task does not start it.", L"Warning", MB_OK | MB_ICONWARNING);
+        return FALSE;
+    }
+
     if (admin == AND5_ADMIN_UAC)
         verb = L"runas";
     else if (admin == AND5_ADMIN_NO || AND5_TaskIsElevated())
@@ -113,9 +154,9 @@ BOOL AND5_ExecItem(_In_opt_ HWND p_Window, _In_ PAND5_ITEM p_Item, _In_opt_ PAND
 
     if (gl_AND5_ExecDryRun)
     {
-        WCHAR dry[EXEC_PARAMS_CCH + MAX_PATH + 32];
+        WCHAR dry[EXEC_PARAMS_CCH + MAX_PATH * 2 + 32];
 
-        StringCchPrintfW(dry, ARRAYSIZE(dry), L"powershell.exe %s\r\nworkdir: %s\r\nverb: %s\r\n", params, workDir, verb);
+        StringCchPrintfW(dry, ARRAYSIZE(dry), L"%s %s\r\nworkdir: %s\r\nverb: %s\r\n", powershell, params, workDir, verb);
 
         if (!AND5_TestWrite(dry))
             MessageBoxW(p_Window, dry, AND5_APP_TITLE, MB_OK | MB_ICONINFORMATION);
@@ -134,7 +175,7 @@ BOOL AND5_ExecItem(_In_opt_ HWND p_Window, _In_ PAND5_ITEM p_Item, _In_opt_ PAND
 
     sei.hwnd = p_Window;
     sei.lpVerb = verb;
-    sei.lpFile = L"powershell.exe";
+    sei.lpFile = powershell;
     sei.lpParameters = params;
     sei.lpDirectory = workDir[0] ? workDir : NULL;
     sei.nShow = SW_SHOWNORMAL;

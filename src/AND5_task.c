@@ -146,6 +146,9 @@ BOOL AND5_TaskInstall(VOID)
 
     // Priority 4 is "normal". The default 7 gives the script "below normal".
     // --no-task: the started instance does not start the task again.
+    // Arguments: --no-task "<xml>" run "$(Arg0)" "$(Arg1)". The XML file of install is fixed and goes
+    // first: Task Scheduler puts the values of the caller in as they are, so a quote in them can add
+    // words at the end, but cannot change the first words. run checks the exact count (AND5_main.c).
     xml[0] = UNICODE_NULL;
 
     if (FAILED(StringCchCatW(xml, ARRAYSIZE(xml),
@@ -165,8 +168,9 @@ BOOL AND5_TaskInstall(VOID)
             L"<ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>4</Priority><Enabled>true</Enabled></Settings>"
             L"<Actions Context=\"Author\"><Exec><Command>")) ||
         !AND5_TaskXmlCat(xml, ARRAYSIZE(xml), gl_AND5_AppConfig.ExePath) ||
-        FAILED(StringCchCatW(xml, ARRAYSIZE(xml),
-            L"</Command><Arguments>run \"$(Arg0)\" \"$(Arg1)\" \"$(Arg2)\" --no-task</Arguments></Exec></Actions></Task>")))
+        FAILED(StringCchCatW(xml, ARRAYSIZE(xml), L"</Command><Arguments>--no-task \"")) ||
+        !AND5_TaskXmlCat(xml, ARRAYSIZE(xml), gl_AND5_AppConfig.XmlFile) ||
+        FAILED(StringCchCatW(xml, ARRAYSIZE(xml), L"\" run \"$(Arg0)\" \"$(Arg1)\"</Arguments></Exec></Actions></Task>")))
         return FALSE;
 
     init = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
@@ -263,18 +267,37 @@ BOOL AND5_TaskExists(VOID)
     return ok;
 }
 
-// Start the task with $(Arg0) = id, $(Arg1) = path, $(Arg2) = XML file.
+// Start the task with $(Arg0) = id, $(Arg1) = path. The task has its own XML file (install);
+// p_XmlFile is not given to it.
 BOOL AND5_TaskRun(_In_ PCWSTR p_Id, _In_opt_ PCWSTR p_Path, _In_ PCWSTR p_XmlFile)
 {
-    PCWSTR values[3] = { p_Id, p_Path ? p_Path : L"", p_XmlFile };
+    WCHAR path[MAX_PATH * 2 + 2];
+    PCWSTR values[2] = { p_Id, path };
+    SIZE_T length;
     ITaskService *service = NULL;
     ITaskFolder *folder = NULL;
     IRegisteredTask *task = NULL;
     IRunningTask *running = NULL;
     VARIANT params;
-    HRESULT init = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    HRESULT init;
     BOOL ok = FALSE;
 
+    UNREFERENCED_PARAMETER(p_XmlFile);
+
+    // "$(Arg1)" is in quotes. A path like C:\ would end with \" and the quote would be text:
+    // the backslashes at the end are doubled, then the command line gives them back once.
+    if (FAILED(StringCchCopyW(path, ARRAYSIZE(path), p_Path ? p_Path : L"")))
+        return FALSE;
+
+    length = wcslen(path);
+
+    for (SIZE_T i = length; i > 0 && path[i - 1] == L'\\'; i--)
+    {
+        if (FAILED(StringCchCatW(path, ARRAYSIZE(path), L"\\")))
+            return FALSE;
+    }
+
+    init = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
     VariantInit(&params);
 
     if (AND5_TaskConnect(&service, &folder) && (task = AND5_TaskOpen(folder)) != NULL)

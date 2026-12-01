@@ -47,9 +47,10 @@ static int AND5_MainLoad(_In_opt_ PCWSTR p_XmlFile, _Out_ PAND5_MENU p_Menu)
 static int AND5_MainInstall(_In_opt_ PCWSTR p_XmlFile)
 {
     AND5_MENU menu;
-    WCHAR text[MAX_PATH + 400];
+    WCHAR text[MAX_PATH * 2 + 600];
+    WCHAR noUac[MAX_PATH + 300];
     WCHAR task[160];
-    PCWSTR noUac;
+    PCWSTR unprotected = NULL;
     ULONG items = 0;
     int code = AND5_MainLoad(p_XmlFile, &menu);
 
@@ -63,18 +64,30 @@ static int AND5_MainInstall(_In_opt_ PCWSTR p_XmlFile)
         task[0] = UNICODE_NULL;
 
     // Only an elevated install can register a task with "Run with highest privileges".
+    // The task gives administrator rights without UAC to every program of the user that starts it.
+    // When the exe or the XML can be changed without administrator rights, install warns.
     if (AND5_TaskIsElevated())
     {
-        if (AND5_TaskInstall())
-            noUac = L"on, task";
-        else
+        if (!AND5_SecIsProtected(gl_AND5_AppConfig.ExePath))
+            unprotected = gl_AND5_AppConfig.ExePath;
+        else if (!AND5_SecIsProtected(gl_AND5_AppConfig.XmlFile))
+            unprotected = gl_AND5_AppConfig.XmlFile;
+
+        if (!AND5_TaskInstall())
         {
-            noUac = L"FAILED, task";
+            StringCchCopyW(noUac, ARRAYSIZE(noUac), L"FAILED, task");
             code = AND5_EXIT_TASK;
         }
+        else if (unprotected)
+            StringCchPrintfW(noUac, ARRAYSIZE(noUac),
+                L"on (WARNING: a user without administrator rights can change %s, so any program can get administrator rights through the task), task", unprotected);
+        else
+            StringCchCopyW(noUac, ARRAYSIZE(noUac), L"on, task");
     }
     else
-        noUac = AND5_TaskExists() ? L"on (old task kept), task" : L"off (install as administrator to turn on), task";
+        StringCchCopyW(noUac, ARRAYSIZE(noUac), AND5_TaskExists() ?
+            L"on (old task kept; install as administrator to update it), task" :
+            L"off (install as administrator to turn on), task");
 
     if (AND5_RegInstall(&menu))
     {
@@ -168,19 +181,48 @@ int WINAPI wWinMain(_In_ HINSTANCE p_Instance, _In_opt_ HINSTANCE p_PrevInstance
     UNREFERENCED_PARAMETER(p_CmdLine);
     UNREFERENCED_PARAMETER(p_CmdShow);
 
+    // DLLs only from System32, not from the folder of the exe or the current folder.
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
+
     argv = CommandLineToArgvW(GetCommandLineW(), &argc);
 
-    // Take --quiet, --dry and --no-task out of the list, so the other arguments keep their places.
+    // Task mode, the elevated start by the task: --no-task "<xml>" run "<id>" "<path>".
+    // The first three words are fixed by install. The id and the path come from the caller of the
+    // task as they are, so a quote in them can add words: the count must be exact.
+    if (argv && argc > 1 && !_wcsicmp(argv[1], L"--no-task"))
+    {
+        gl_AND5_ExecNoTask = TRUE;
+
+        if (argc != 6 || _wcsicmp(argv[3], L"run"))
+        {
+            AND5_MainWarning(AND5_APP_TITLE, L"Wrong arguments from the task. The item is not started.");
+            code = AND5_EXIT_SECURITY;
+        }
+        else
+            code = AND5_MainRun(argv[4], argv[5], argv[2]);
+
+        LocalFree(argv);
+        return code;
+    }
+
+    // Take --quiet and --dry out of the list, so the other arguments keep their places.
     for (int i = 1; argv && i < argc; i++)
     {
-        if (!_wcsicmp(argv[i], L"--quiet") || !_wcsicmp(argv[i], L"--dry") || !_wcsicmp(argv[i], L"--no-task"))
+        // A task of an old version gives "run <id> <path> <xml> --no-task" with an XML of the caller.
+        if (!_wcsicmp(argv[i], L"--no-task"))
+        {
+            AND5_MainWarning(AND5_APP_TITLE, L"The task " AND5_APP_NAME L"_<user> is from an old version.\n"
+                L"Run \"install\" as administrator.");
+            LocalFree(argv);
+            return AND5_EXIT_SECURITY;
+        }
+
+        if (!_wcsicmp(argv[i], L"--quiet") || !_wcsicmp(argv[i], L"--dry"))
         {
             if (!_wcsicmp(argv[i], L"--quiet"))
                 gl_MainQuiet = TRUE;
-            else if (!_wcsicmp(argv[i], L"--dry"))
-                gl_AND5_ExecDryRun = TRUE;
             else
-                gl_AND5_ExecNoTask = TRUE;
+                gl_AND5_ExecDryRun = TRUE;
 
             MoveMemory(&argv[i], &argv[i + 1], (argc - i - 1) * sizeof(PWSTR));
             argc--;

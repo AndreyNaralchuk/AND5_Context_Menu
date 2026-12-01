@@ -24,6 +24,7 @@
 #define AND5_EXIT_REG 3
 #define AND5_EXIT_ITEM 4
 #define AND5_EXIT_TASK 5
+#define AND5_EXIT_SECURITY 6    // task mode: wrong arguments, or a task of an old version
 
 // Console profile: <console id="...">. All values are optional.
 #define AND5_CONSOLE_DEFAULT L"default"
@@ -130,6 +131,9 @@ BOOL AND5_TaskInstall(VOID);
 BOOL AND5_TaskUninstall(VOID);
 BOOL AND5_TaskExists(VOID);
 BOOL AND5_TaskRun(_In_ PCWSTR p_Id, _In_opt_ PCWSTR p_Path, _In_ PCWSTR p_XmlFile);
+
+// AND5_sec.c
+BOOL AND5_SecIsProtected(_In_ PCWSTR p_Path);
 
 // AND5_exec.c
 extern BOOL gl_AND5_ExecDryRun;

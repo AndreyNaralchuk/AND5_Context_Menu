@@ -39,7 +39,7 @@ Explorer sorts the sub-items by their `<id>` (registry key name), not by the ord
 
 Add `--quiet` to any command: no message windows, the exit code tells the result. Use it in scripts.
 
-`--no-task` (only for `run`): do not start the task, use `runas`. The task itself calls `run` with it, so it cannot start itself again.
+`--no-task` is only for the task: `--no-task "<xml>" run "<id>" "<path>"`, as the first word and with exactly these words. Anywhere else it is refused (exit 6): that is a task of an old version, run `install` as administrator.
 
 Without `[xml]` the file is `%AND5_SCRIPTS_HOME%\AND5_context_menu.xml`.
 
@@ -84,11 +84,12 @@ AND5_Context_Menu\
     AND5_SCRIPTS_HOME\
         AND5_context_menu.xml              test menu: ADMIN, USER, UAC items for .dll, .xml, folder
         AND5_com\context_menu\90*_TEST_*   test scripts (ps1 and bat), print Admin True/False
-        AND5_com\toolbar\*.ico             icons (AND5_ok.ico is also the exe icon)
+        AND5_com\toolbar\*.ico             icons of the menu
     src\
         AND5_app.h                         types, constants, declarations
         AND5_resource.h                    resource ids
         AND5_app.rc                        exe icon
+        AND5_ok.ico                        exe icon file (in git, so a clean clone builds)
         AND5_app.manifest                  DPI, common controls, asInvoker
         AND5_main.c                        wWinMain, command switch
         AND5_config.c                      environment, paths
@@ -270,10 +271,11 @@ If the XML is moved, renamed or broken, the items stay in the menu, but a click 
 1. Read the XML. Find the item by `<id>`.
 2. Resolve `<command>` with `AND5_CfgResolveCommand`. If the file is missing, show a warning.
 3. Find the console profile: `<item><console>`, else `default`, else none.
-4. Build the parameters: `-ExecutionPolicy ByPass [-NoExit] -Command "<profile commands>& '<script>' '<path>'"`. A `'` in a path or a title is doubled (`''`).
-5. Start `powershell.exe` with `ShellExecuteExW`. Admin is `<item><admin>`, else `<admin>` of the profile, else `true`. Verb:
+4. Build the parameters: `-ExecutionPolicy ByPass [-NoExit] -Command "<profile commands>& '<script>' '<path>'"`. In a path or a title each single quote is doubled: `'` and the typographic quotes `‘ ’ ‚ ‛` (U+2018..U+201B), because PowerShell ends a single-quoted string at each of them. A control character in the path is refused.
+   For a `.bat` or `.cmd` script the path is refused when it has one of `% ^ & | < > ! " ( )`: PowerShell gives the argument to `cmd.exe`, which expands `%` even in quotes and runs `&`, `|` outside quotes.
+5. Start `%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe` (full path) with `ShellExecuteExW`. Admin is `<item><admin>`, else `<admin>` of the profile, else `true`. Verb:
    - `open` (no UAC): admin is `false`, or this process is already elevated (console "Administrator", or started by the task).
-   - `task` (no UAC): admin is `true` and the task `AND5_Context_Menu_<user>` exists. The task starts `run <id> "<path>" "<xml>" --no-task` elevated, and that instance uses `open`. If the task does not start, `runas` is used.
+   - `task` (no UAC): admin is `true` and the task `AND5_Context_Menu_<user>` exists. The task starts `--no-task "<xml of install>" run "<id>" "<path>"` elevated, and that instance uses `open`. If the task does not start, `runas` is used.
    - `runas` (UAC prompt): admin is `true` and there is no task, or admin is `uac` (always; Windows does not show the prompt when the process is already elevated).
 
    The working folder is `<workdir>` of the profile, else the clicked folder or the folder of the clicked file.
@@ -285,12 +287,31 @@ Run `install` once from a console "Run as administrator". Then a click on an `<a
 
 - `install` (elevated) registers the task `\AND5_Context_Menu_<user>` in Task Scheduler (`AND5_task.c`, COM `ITaskService`):
   - Principal: the current user, `InteractiveToken` (the window opens on the desktop of the user), `RunLevel HighestAvailable` ("Run with highest privileges").
-  - Action: `AND5_Context_Menu.exe run "$(Arg0)" "$(Arg1)" "$(Arg2)" --no-task`. `run` gives id, path and XML file as the task arguments.
+  - Action: `AND5_Context_Menu.exe --no-task "<xml of install>" run "$(Arg0)" "$(Arg1)"`. The XML is fixed at install and comes first: the caller of the task gives only the id and the path, not its own XML. Task Scheduler puts the values in as they are, so a quote in them can add words at the end; `run` needs exactly these 6 words, else exit 6.
   - Settings: start on demand, parallel instances, no time limit, priority 4 (normal; the default 7 gives "below normal" to the script).
+- The elevated instance starts only `<admin>true</admin>` items.
+- `install` checks the rights of the exe and the XML files (`AND5_SecIsProtected`, `AND5_sec.c`). When a user without administrator rights can change one of them (or a folder above it), the install message shows a WARNING. The task is created anyway.
 - `install` not elevated: the task is not created. An old task is kept. The install message tells the state.
 - `uninstall` removes the task. It needs administrator. Not elevated: the menu is removed, the task stays, exit code 5.
 - Move or rebuild of the exe to another folder: run `install` as administrator again (the task has the exe path).
-- Security: each program of this user can start the task, and the XML and the scripts are in folders of the user. Thus each program of the user can get administrator rights without UAC. Use it only on your own admin workstation or server.
+- A task of an old version (`run ... --no-task` at the end, with the XML of the caller) is refused (exit 6). Run `install` as administrator.
+- Security: each program of this user can start the task. The XML and the scripts are in folders of the user, so each program of the user can change them and get administrator rights without UAC. Use it only on your own admin workstation or server.
+
+To make it safer, keep the exe in `Program Files` and the XML and the scripts in a folder that only administrators can change (then `install` shows no WARNING):
+
+```powershell
+# as administrator
+$app  = "$env:ProgramFiles\AND5_Context_Menu"
+$data = "$env:ProgramData\AND5_SCRIPTS_HOME"
+New-Item -ItemType Directory -Force $app, $data | Out-Null
+Copy-Item .\bin\AND5_Context_Menu.exe $app -Force
+# ProgramData lets users create files: remove the inherited rights
+icacls $data /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX'
+[Environment]::SetEnvironmentVariable('AND5_SCRIPTS_ROOT', $data, 'Machine')
+& "$app\AND5_Context_Menu.exe" install "$data\AND5_context_menu.xml"
+```
+
+Even then the elevated script runs with the variables and the PowerShell profile of the user, and Windows PowerShell 5.1 loads modules from `Documents\WindowsPowerShell\Modules` of the user.
 
 ## Program structure
 
@@ -335,7 +356,7 @@ flowchart TD
     EXEC --> TASK
     MAIN --> TASK
     TASK --> TS
-    TS -->|"exe run id path xml --no-task, elevated"| MAIN
+    TS -->|"exe --no-task xml run id path, elevated"| MAIN
     PS --> SCR
     EXPL --> REGK
     EXPL -->|"exe run id path xml"| MAIN
@@ -381,9 +402,9 @@ sequenceDiagram
     alt admin false, or process elevated
         C->>C: ShellExecuteExW open powershell.exe
     else admin true and the task exists
-        C->>T: AND5_TaskRun(id, path, xml)
-        T->>M: exe run id path xml --no-task (elevated)
-        M->>C: AND5_ExecItem: open powershell.exe, no UAC
+        C->>T: AND5_TaskRun(id, path)
+        T->>M: exe --no-task xml run id path (elevated)
+        M->>C: AND5_ExecItem: admin true? open powershell.exe, no UAC
     else admin uac, or no task
         C->>C: ShellExecuteExW runas powershell.exe (UAC prompt)
     end
@@ -520,13 +541,11 @@ flowchart TD
     B -->|false| O["open<br/>rights of the user"]
     B -->|true| C{"process<br/>elevated?"}
     C -->|yes| O2["open<br/>administrator, no UAC"]
-    C -->|no| D{"--no-task?"}
-    D -->|yes| R
-    D -->|no| E{"task AND5_Context_Menu_user<br/>exists?"}
+    C -->|no| E{"task AND5_Context_Menu_user<br/>exists?"}
     E -->|no| R
     E -->|yes| T["task<br/>AND5_TaskRun"]
     T -->|start failed| R
-    T -->|started| T2["elevated instance:<br/>run ... --no-task, verb open"]
+    T -->|started| T2["elevated instance:<br/>--no-task xml run ..., verb open"]
     R --> X{"UAC answer"}
     X -->|Yes| RA["powershell.exe<br/>administrator"]
     X -->|No| K["ERROR_CANCELLED<br/>not an error"]
@@ -534,7 +553,6 @@ flowchart TD
     style A fill:#DBEAFE,stroke:#2563EB,color:#172554
     style B fill:#FEF3C7,stroke:#D97706,color:#422006
     style C fill:#FEF3C7,stroke:#D97706,color:#422006
-    style D fill:#FEF3C7,stroke:#D97706,color:#422006
     style E fill:#FEF3C7,stroke:#D97706,color:#422006
     style X fill:#FEF3C7,stroke:#D97706,color:#422006
     style O fill:#DCFCE7,stroke:#16A34A,color:#14532D
@@ -563,12 +581,12 @@ sequenceDiagram
     E->>M: run id "path" "xml"
     M->>M: AND5_XmlLoad, AND5_XmlFindItem
     M->>M: admin = true, not elevated, task exists: verb task
-    M->>T: AND5_TaskRun (Arg0 = id, Arg1 = path, Arg2 = xml)
+    M->>T: AND5_TaskRun (Arg0 = id, Arg1 = path)
     alt task started
-        T->>H: run id "path" "xml" --no-task (HighestAvailable, InteractiveToken)
-        H->>H: AND5_XmlLoad, AND5_XmlFindItem
-        H->>H: process elevated: verb open
-        H->>P: ShellExecuteExW open (administrator, no UAC)
+        T->>H: --no-task "xml of install" run id "path" (HighestAvailable, InteractiveToken)
+        H->>H: exactly 6 words? AND5_XmlLoad, AND5_XmlFindItem
+        H->>H: item admin true? verb open
+        H->>P: ShellExecuteExW open powershell.exe (administrator, no UAC)
     else task did not start
         M->>P: ShellExecuteExW runas (UAC prompt)
     end
@@ -582,7 +600,7 @@ flowchart TD
     L -->|no| X2["exit 2"]
     L -->|yes| EL{"process<br/>elevated?"}
     EL -->|yes| TI{"AND5_TaskInstall"}
-    TI -->|ok| RG
+    TI -->|"ok (WARNING in the message<br/>if exe or XML not protected)"| RG
     TI -->|failed| W5["code 5"] --> RG
     EL -->|no| RG["AND5_RegInstall"]
     RG --> D1["delete old AND5_* entries"]
@@ -691,7 +709,9 @@ Exit codes 3 (registry) and 5 (task) come only from `install` and `uninstall` (s
 | 2 | XML is missing or broken, or has no usable target. |
 | 3 | Registry write or delete failed. |
 | 4 | Item id not found, or script file not found, or the script did not start. |
+| 4 | Also when the task is asked to start an item that is not `<admin>true</admin>`. |
 | 5 | Task `AND5_Context_Menu_<user>` not created (`install` as administrator) or not removed (`uninstall` not as administrator). |
+| 6 | Wrong arguments from the task, or a task of an old version (`--no-task` not as the first word): run `install` as administrator. |
 
 ## Build
 
@@ -741,6 +761,37 @@ AND5_Context_Menu.exe uninstall --quiet                    # for scripts
 | `uninstall --quiet` elevated, then `install` | exit 0, task removed, then created again | OK |
 | `run --dry` from a Medium process, `<admin>uac` (`test_*_ps1_uac`) | verb `runas` while the task exists | OK |
 | Real click in Explorer | no UAC prompt | Not tested (needs a person at the screen) |
+
+## Changes 2026-12-01 (security)
+
+| Change | Where |
+|---|---|
+| Quotes `‘ ’ ‚ ‛` doubled like `'`; control characters refused | `AND5_ExecQuote` |
+| `.bat`/`.cmd`: path with `% ^ & \| < > ! " ( )` refused | `AND5_ExecItem` |
+| Full path of `powershell.exe`; a cut path is an error | `AND5_ExecItem` |
+| XML fixed in the task, first in the arguments; exact count of words; old task form refused | `AND5_TaskInstall`, `wWinMain` |
+| The task starts only `<admin>true</admin>` items | `AND5_ExecItem` |
+| `install` warns when the exe or the XML can be changed without administrator rights | `AND5_MainInstall`, `AND5_sec.c` |
+| DLLs only from System32 (`/DEPENDENTLOADFLAG:0x800`, `SetDefaultDllDirectories`) | `CMakeLists.txt`, `wWinMain` |
+| Trailing `\` of a path (`C:\`) doubled in the task argument | `AND5_TaskRun` |
+| Exe icon in `src\AND5_ok.ico`: a clean clone builds | `AND5_app.rc` |
+
+Built with MSVC 14.37, `/W4`, 0 warnings. Tests:
+
+| Test | Result |
+|---|---|
+| Path `a’;calc;‘b'c`: `’’`, `‘‘`, `''` in the command | OK |
+| Path with a TAB | refused (message) |
+| `.bat` item, path with `&` or `%PATH%` | refused (message) |
+| `.bat` item, path with a space | OK, command built |
+| `run ... --no-task` (old task form) | exit 6 |
+| `--no-task <xml> run id x C:\evil.xml` (7 words) | refused (message) |
+| `install` elevated, XML on `F:` (Everyone: Full) | exit 0, task created: `--no-task "<xml>" run "$(Arg0)" "$(Arg1)"` |
+| `run test_xml_ps1_admin` from a Medium process (test task, RunLevel Limited) | verb `task`, exit 0, PowerShell elevated, no UAC |
+| `uninstall` | exit 0, no `AND5_*` key left |
+| `/DEPENDENTLOADFLAG` in the exe (`dumpbin /loadconfig`) | `0x800` |
+
+A stricter mode was tried and removed the same day: the task only with `install --task`, only with exe, XML and scripts that only administrators can change, machine variables only and `-NoProfile`. On the test server no folder can be protected (`C:\` and `F:\` give Full Control to Users and Everyone), so `<admin>` items always asked UAC.
 
 ## Open items
 

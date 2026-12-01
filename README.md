@@ -15,6 +15,9 @@ Full description: [docs/README_FULL.md](docs/README_FULL.md).
 <hr>
 
 A Windows Explorer context menu manager. One XML file describes the menu. The program writes the menu into the registry (`HKCU`, no admin rights needed) and runs the chosen script with the rights of the user or as administrator.
+> [!WARNING]
+> This program is made mainly for developers, for their own admin workstation or server.
+> After `install` as administrator, `<admin>` items start with administrator rights **without the UAC prompt**. Any program of the same user that can change the XML file or a script can then also get administrator rights without UAC.
 
 **Status: working.** Built with MSVC, `/W4`, 0 warnings. A real click in Explorer is not tested yet.
 
@@ -68,6 +71,7 @@ To remove the program: run `AND5_Context_Menu.exe uninstall` as administrator, t
 - `install` writes the menu into `HKCU`. No admin rights needed. A second run gives the same result.
 - `uninstall` removes only the `AND5_*` entries. Foreign keys stay.
 - A click starts the script in `powershell.exe` with the clicked path. Paths with spaces work.
+- Paths with `'` and the typographic quotes `‘ ’ ‚ ‛` are quoted for PowerShell. A `.bat` script does not get a path with `% ^ & | < > ! " ( )`.
 - Rights per item: user, administrator without UAC (Task Scheduler task), or always UAC.
 - Console profiles: colors, font, title, working folder.
 - Changes of `<command>` and `<args>` work from the next click, without `install`.
@@ -121,7 +125,7 @@ Result: `bin\AND5_Context_Menu.exe`. One file, no installer.
 
 The test menu `AND5_SCRIPTS_HOME\AND5_context_menu.xml` has ADMIN, USER and UAC items for `.dll`, `.xml` and folders.
 
-Security: with the task, each program of this user can get administrator rights without UAC. Use it only on your own admin workstation or server.
+Security: with the task, each program of this user can get administrator rights without UAC (it can change the XML or a script, then start the task). `install` warns when the exe or the XML is in a folder that a user without administrator rights can change. Use it only on your own admin workstation or server.
 
 ## Tech stack
 
@@ -143,6 +147,7 @@ Diagrams of the modules, runtime flow and data model: [docs/README_FULL.md](docs
 | 3 | Registry write or delete failed |
 | 4 | Item or script not found, or the script did not start |
 | 5 | Task not created or not removed |
+| 6 | Task: wrong arguments, or a task of an old version (run `install` as administrator) |
 
 ## License
 
